@@ -18,6 +18,10 @@ final class EdgePrediction {
     static boolean leavesSupport(LocalPlayer player, Input input) {
         Level level = player.level();
         AABB body = player.getBoundingBox();
+        // Let the last supported step finish. Vanilla can still report onGround
+        // after horizontal motion has cleared the lip (Y is resolved first).
+        if (hasSupport(player, body)) return false;
+
         Vec3 motion = predictedMotion(player, input);
         if (motion.horizontalDistanceSqr() < 1.0E-7) return false;
 
@@ -25,8 +29,7 @@ final class EdgePrediction {
         Vec3 travel = Entity.collideBoundingBox(player, motion, body, level,
                 level.getEntityCollisions(player, body.expandTowards(motion)));
         if (travel.horizontalDistanceSqr() < 1.0E-7) return false;
-        // The caller requires onGround: this also covers the last grounded tick
-        // when horizontal movement has just cleared the supporting shape.
+        // Skip a narrow seam or a turn back onto the platform.
         return !hasSupport(player, body.move(travel));
     }
 
