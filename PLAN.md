@@ -24,3 +24,7 @@
 B：workflow_dispatch 或 push 的 head_commit.message 为 build 时执行，Ubuntu + JDK 21，赋予包装器执行权限，仅云端运行 ./gradlew build，建议 30 分钟。筛出唯一主 JAR，排除源码、文档等，数量不符报错；[upload-artifact v7](https://github.com/actions/upload-artifact/blob/v7/action.yml) 指定单文件及 archive: false，原名直传，不能用压缩等级 0 替代。
 
 D：本地 mc_gradle 任务列表为空。核对工作流、包装器齐全、版本与 ID 一致、客户端隔离、事件总线、语言键、触发边界及无副作用。所有阶段禁止本地构建、下载实例、启动游戏、Git 写入、装包或修改既有测试、配置和依赖。无需外置 JAR。用户提交后才可云端验证依赖解析与编译；静态审查不能证明实际跳跃时机。
+
+## 四格偶发落短：方案 A
+用户实测起跳正常，允许微调前进输入，不改物理、G 开关或实际起跳逻辑。仅普通稳速直线疾跑跨同高四格空隙时逐刻重算：原轨迹第 9 步首次失去支撑且预计落短，才试算仅本刻将 forwardImpulse 调至 0.82。计入损速后须保持疾跑、第 9 步仍有支撑、第 10 步无支撑且落点有余量才采用。下刻原轨迹可过就不干预；落点检查仅约束微调。
+A 仅追加本节，B 只读核对骨架和 Actions，C 仅改 EdgePrediction.java 与 README.md，D 只读审查。全程不构建、不改测试或配置、不写 Git。

@@ -3,10 +3,12 @@ package dev.betterautojump;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -20,7 +22,10 @@ final class EdgePrediction {
         AABB body = player.getBoundingBox();
         // Let the last supported step finish. Vanilla can still report onGround
         // after horizontal motion has cleared the lip (Y is resolved first).
-        if (hasSupport(player, body)) return false;
+        if (hasSupport(player, body)) {
+            if (needsShorterStride(player, input, body)) input.forwardImpulse = 0.82F;
+            return false;
+        }
 
         Vec3 motion = predictedMotion(player, input);
         if (motion.horizontalDistanceSqr() < 1.0E-7) return false;
@@ -31,6 +36,73 @@ final class EdgePrediction {
         if (travel.horizontalDistanceSqr() < 1.0E-7) return false;
         // Skip a narrow seam or a turn back onto the platform.
         return !hasSupport(player, body.move(travel));
+    }
+
+    private static boolean needsShorterStride(LocalPlayer player, Input input, AABB body) {
+        if (input.forwardImpulse != 1 || input.leftImpulse != 0) return false;
+        Direction facing = player.getDirection();
+        int x = facing.getStepX(), z = facing.getStepZ();
+        Vec3 velocity = player.getDeltaMovement();
+        double speed = velocity.x * x + velocity.z * z;
+        float yaw = player.getYRot() * Mth.DEG_TO_RAD;
+        double forward = -Mth.sin(yaw) * x + Mth.cos(yaw) * z;
+        if (forward < 0.99995 || Math.abs(speed - 0.15322) > 0.002
+                || Math.abs(velocity.x * z - velocity.z * x) > 0.002) return false;
+
+        // Measure along the run from the trailing edge of the player's feet.
+        double rear = player.getX() * x + player.getZ() * z - 0.3;
+        double normal = rear, eased = rear, slower = speed;
+        for (int step = 1; step <= 9; step++) {
+            double stride = speed + 0.1274 * forward;
+            double shortStride = slower + 0.1274 * forward * (step == 1 ? 0.82 : 1);
+            normal += stride;
+            eased += shortStride;
+            speed = stride * 0.546;
+            slower = shortStride * 0.546;
+        }
+        int edge = Mth.floor(normal);
+        double target = edge + 4.0;
+        if (eased > edge - 0.003 || normal + 0.6 + jumpReach(speed, forward) >= target) return false;
+        double tenth = slower + 0.1274 * forward;
+        eased += tenth;
+        if (eased <= edge || eased + 0.6 + jumpReach(tenth * 0.546, forward) < target + 0.008) return false;
+
+        // Keep the whole trajectory within a single lane, including slight yaw drift.
+        double lane = player.getX() * z + player.getZ() * x;
+        if (Math.abs(lane - Mth.floor(lane) - 0.5) > 0.12 || body.minY != Math.floor(body.minY)
+                || Math.abs(body.getXsize() - 0.6) > 1.0E-5 || !player.getActiveEffects().isEmpty()
+                || Math.abs(player.getAttributeValue(Attributes.MOVEMENT_SPEED) - 0.13) > 1.0E-5
+                || Math.abs(player.getAttributeValue(Attributes.JUMP_STRENGTH) - 0.42) > 1.0E-5
+                || Math.abs(player.getAttributeValue(Attributes.GRAVITY) - 0.08) > 1.0E-5) return false;
+
+        Level level = player.level();
+        BlockPos lip = BlockPos.containing((edge - 0.5) * x + lane * z, body.minY - 1,
+                (edge - 0.5) * z + lane * x);
+        for (int i = -2; i <= 5; i++) {
+            BlockPos pos = lip.relative(facing, i);
+            BlockState state = level.getBlockState(pos);
+            if (i > 0 && i < 5) {
+                if (!state.isAir()) return false;
+            } else if (!state.isCollisionShapeFullBlock(level, pos)
+                    || state.getFriction(level, pos, player) != 0.6F
+                    || state.getBlock().getSpeedFactor() != 1 || state.getBlock().getJumpFactor() != 1) return false;
+        }
+        double distance = target + 0.2 - rear;
+        AABB path = body.expandTowards(x * distance, 1.3, z * distance).inflate(0.08, 0, 0.08);
+        return !level.getBlockCollisions(player, path).iterator().hasNext()
+                && level.getEntityCollisions(player, path.expandTowards(0, -FOOT_DEPTH, 0)).isEmpty();
+    }
+
+    private static double jumpReach(double speed, double forward) {
+        // Tick 12 resolves landing vertically before moving horizontally.
+        double distance = speed + (0.1274 + 0.2) * forward;
+        speed = distance * 0.546;
+        for (int tick = 2; tick <= 11; tick++) {
+            double stride = speed + 0.02548 * forward;
+            distance += stride;
+            speed = stride * 0.91;
+        }
+        return distance;
     }
 
     private static boolean hasSupport(LocalPlayer player, AABB box) {
