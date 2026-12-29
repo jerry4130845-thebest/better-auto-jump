@@ -1,0 +1,51 @@
+name: Build Better Auto Jump
+
+on:
+  workflow_dispatch:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build with Gradle wrapper
+        run: |
+          chmod +x ./gradlew
+          ./gradlew build
+      - name: Select the single mod JAR
+        id: mod
+        shell: bash
+        run: |
+          shopt -s nullglob
+          jars=()
+          for file in build/libs/*.jar; do
+            case "$file" in
+              *-sources.jar|*-javadoc.jar|*-dev.jar|*-slim.jar|*-tests.jar|*-all.jar|*-api.jar) continue ;;
+            esac
+            jars+=("$file")
+          done
+          if (( ${#jars[@]} != 1 )); then
+            echo "::error::Expected one main JAR, found ${#jars[@]}"
+            exit 1
+          fi
+          javac -proc:none -cp "${jars[0]}" -d "$RUNNER_TEMP" .github/checks/SkeletonSmoke.java
+          jar tf "${jars[0]}" > "$RUNNER_TEMP/entries.txt"
+          for entry in META-INF/neoforge.mods.toml assets/betterautojump/lang/{en_us,zh_cn}.json; do
+            grep -Fxq "$entry" "$RUNNER_TEMP/entries.txt" || { echo "Missing $entry"; exit 1; }
+          done
+          echo "path=${jars[0]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.mod.outputs.path }}
+          archive: false
+          if-no-files-found: error
