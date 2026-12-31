@@ -1,5 +1,8 @@
 {
   "key.betterautojump.toggle": "Toggle sprint edge jump",
-  "message.betterautojump.enabled": "Sprint edge jump: ON",
-  "message.betterautojump.disabled": "Sprint edge jump: OFF"
+  "key.betterautojump.mode": "Switch sprint edge jump mode",
+  "mode.betterautojump.vanilla": "Vanilla Limit",
+  "mode.betterautojump.aggressive": "Aggressive Assist",
+  "message.betterautojump.enabled": "Sprint edge jump: ON · %s",
+  "message.betterautojump.disabled": "Sprint edge jump: OFF · %s"
 }

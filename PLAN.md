@@ -31,3 +31,10 @@ A 仅追加本节，B 只读核对骨架和 Actions，C 仅改 EdgePrediction.ja
 
 ## 单格后沿重新起跑
 用户每跳都退至单块后沿再疾跑。旧第九步方案要求起跳块背后连续两格实心，孤立平台必定跳过校准。范围仅 EdgePrediction、README 和本记录。为孤立普通平台单独按实测水平惯性试算全速及收步一、两刻，逐刻重新决策。保留长跑道、G、边缘判定、手动输入保护。复测同高单块四格、三格、偏角和中止前进。
+
+## 方案 C：双模式（取代前述单模式限制）
+G 总开关默认关，H 在原版极限（默认）与激进辅助间切换，均可改键，彩色中英动作栏反馈。原版极限逐刻模拟多种输入组合的 X/Z 轨迹，重点覆盖单格后沿重新疾跑，只调输入、不写速度。激进辅助不收步，只在同高普通完整起落块之间恰有四格空隙且预计落短时，一次性按缺口限量补偿水平速度，保留 Y；手动跳、其他距离、无落点均不补偿，不限制原有自动跳跃。
+
+2026-12-31 核验 NeoForge 1.21.1：[输入钩子](https://github.com/neoforged/NeoForge/blob/1.21.1/patches/net/minecraft/client/player/LocalPlayer.java.patch) 紧随 input.tick，早于物品减速；[跳跃钩子](https://github.com/neoforged/NeoForge/blob/1.21.1/patches/net/minecraft/world/entity/LivingEntity.java.patch) 位于 jumpFromGround 设置 hasImpulse 后，按事件时实际速度预测，勿重复计入疾跑冲量。[LivingEvent.LivingJumpEvent](https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/event/entity/living/LivingEvent.java) 在游戏总线且不可取消，不区分手动来源。仅本模组主动将跳跃输入从假置真时记录本机玩家、世界与当前 tick；在同刻匹配事件中复核模式及输入并一次消费。请求撤销、切换、换人换世界或刻末未起跳立即清除，不跨刻补偿。
+
+A 仅追加本节；B 只读核对 Actions；C 仅改 Java、lang 和 README；D 只读反例审查。仅用户触发云端构建，不在本地构建、不写 Git、不动测试、配置或依赖。
