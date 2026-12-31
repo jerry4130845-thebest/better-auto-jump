@@ -46,6 +46,9 @@ final class EdgePrediction {
         double speed = velocity.x * x + velocity.z * z;
         float yaw = player.getYRot() * Mth.DEG_TO_RAD;
         double forward = -Mth.sin(yaw) * x + Mth.cos(yaw) * z;
+        if (forward >= 0.9986 && speed >= -0.003 && speed < 0.152
+                && Math.abs(velocity.x * z - velocity.z * x) <= 0.009
+                && singleBlockStart(player, body, facing, Math.max(0, speed), forward)) return true;
         if (forward < 0.99995 || Math.abs(speed - 0.15322) > 0.002
                 || Math.abs(velocity.x * z - velocity.z * x) > 0.002) return false;
 
@@ -67,9 +70,41 @@ final class EdgePrediction {
         eased += tenth;
         if (eased <= edge || eased + 0.6 + jumpReach(tenth * 0.546, forward) < target + 0.008) return false;
 
-        // Keep the whole trajectory within a single lane, including slight yaw drift.
+        return clearCourse(player, body, facing, edge, target + 0.2 - rear, false);
+    }
+
+    private static boolean singleBlockStart(LocalPlayer player, AABB body, Direction facing,
+                                            double speed, double forward) {
+        int x = facing.getStepX(), z = facing.getStepZ();
+        // At the back lip the centre may be over air. Locate the block by the leading toe.
+        double front = player.getX() * x + player.getZ() * z + 0.3;
+        int edge = Mth.floor(front) + 1;
+        double remaining = edge - front + 0.6;
+        if (remaining < 0.9 || landingMargin(remaining, speed, forward, 0) >= 0) return false;
+        // Apply only this tick. If another reduced step is needed, recheck next tick.
+        if (landingMargin(remaining, speed, forward, 1) < 0.008
+                && landingMargin(remaining, speed, forward, 2) < 0.008) return false;
+        return clearCourse(player, body, facing, edge, remaining + 4.2, true);
+    }
+
+    private static double landingMargin(double remaining, double speed, double forward, int reduced) {
+        for (int tick = 0; tick < 10; tick++) {
+            double step = speed + 0.1274 * forward * (tick < reduced ? 0.82 : 1);
+            speed = step * 0.546;
+            if (step >= remaining) {
+                if (reduced > 0 && remaining < 0.003) return Double.NEGATIVE_INFINITY;
+                return step - remaining + 0.6 + jumpReach(speed, forward) - 4;
+            }
+            remaining -= step;
+        }
+        return Double.NEGATIVE_INFINITY;
+    }
+
+    private static boolean clearCourse(LocalPlayer player, AABB body, Direction facing,
+                                       int edge, double distance, boolean isolated) {
+        int x = facing.getStepX(), z = facing.getStepZ();
         double lane = player.getX() * z + player.getZ() * x;
-        if (Math.abs(lane - Mth.floor(lane) - 0.5) > 0.12 || body.minY != Math.floor(body.minY)
+        if (Math.abs(lane - Mth.floor(lane) - 0.5) > (isolated ? 0.3 : 0.12) || body.minY != Math.floor(body.minY)
                 || Math.abs(body.getXsize() - 0.6) > 1.0E-5 || !player.getActiveEffects().isEmpty()
                 || Math.abs(player.getAttributeValue(Attributes.MOVEMENT_SPEED) - 0.13) > 1.0E-5
                 || Math.abs(player.getAttributeValue(Attributes.JUMP_STRENGTH) - 0.42) > 1.0E-5
@@ -78,7 +113,8 @@ final class EdgePrediction {
         Level level = player.level();
         BlockPos lip = BlockPos.containing((edge - 0.5) * x + lane * z, body.minY - 1,
                 (edge - 0.5) * z + lane * x);
-        for (int i = -2; i <= 5; i++) {
+        if (isolated && !level.getBlockState(lip.relative(facing, -1)).isAir()) return false;
+        for (int i = isolated ? 0 : -2; i <= 5; i++) {
             BlockPos pos = lip.relative(facing, i);
             BlockState state = level.getBlockState(pos);
             if (i > 0 && i < 5) {
@@ -87,8 +123,10 @@ final class EdgePrediction {
                     || state.getFriction(level, pos, player) != 0.6F
                     || state.getBlock().getSpeedFactor() != 1 || state.getBlock().getJumpFactor() != 1) return false;
         }
-        double distance = target + 0.2 - rear;
-        AABB path = body.expandTowards(x * distance, 1.3, z * distance).inflate(0.08, 0, 0.08);
+        // Allow for lateral drift during the approach and flight at up to 3 degrees.
+        double side = isolated ? 0.36 : 0.08;
+        AABB path = body.expandTowards(x * distance, 1.3, z * distance)
+                .inflate(x == 0 ? side : 0.08, 0, z == 0 ? side : 0.08);
         return !level.getBlockCollisions(player, path).iterator().hasNext()
                 && level.getEntityCollisions(player, path.expandTowards(0, -FOOT_DEPTH, 0)).isEmpty();
     }
